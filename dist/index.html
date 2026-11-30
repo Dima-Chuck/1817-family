@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#201612">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="18:17 — наше время. Фотоальбом Димы, Даши, Насти и Сони.">
+  <title>18:17 — Наше время</title>
+  <link rel="stylesheet" href="font-faces.css">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="chapters.css">
+  <link rel="icon" href="heart.svg" type="image/svg+xml">
+  <script defer src="./photos.js"></script>
+  <script defer src="./gallery.js"></script>
+  <script defer src="./album.js"></script>
+  <script defer src="./story.js"></script>
+</head>
+<body id="top">
+  <a class="skip-link" href="#main">К содержанию</a>
+  <header class="site-header">
+    <div class="site-header__inner page-width">
+      <a class="wordmark" href="#top" aria-label="Фотоальбом, к началу">
+        <span class="wordmark__time">18:17</span>
+        <span class="wordmark__title">Фотоальбом</span>
+      </a>
+      <nav class="site-nav" aria-label="Главы альбома">
+        <a class="site-nav__family" href="#family">Альбом</a>
+        <a class="site-nav__person" href="#dasha">Даша</a>
+        <a class="site-nav__person" href="#dima">Дима</a>
+        <a class="site-nav__person" href="#nastya">Настя</a>
+        <a class="site-nav__person" href="#sofia">Соня</a>
+        <a href="#we">Мы</a>
+        <a class="site-nav__moments" href="#together">Моменты</a>
+      </nav>
+      <button class="edit-button" type="button" data-edit-album disabled aria-label="Редактировать альбом">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4.5 19.5l4.1-.9L20 7.2a1.4 1.4 0 0 0 0-2l-1.2-1.2a1.4 1.4 0 0 0-2 0L5.4 15.4z"/></svg>
+        <span data-edit-label>Редактировать</span>
+      </button>
+    </div>
+    <p class="edit-status" data-album-status role="status" hidden></p>
+  </header>
+
+  <main id="main">
+    <section class="opening" aria-labelledby="cover-title">
+      <div class="cover__art" data-cover-art>
+        <img data-cover-photo src="media/together-15.webp" width="1260" height="1680" fetchpriority="high" decoding="async" alt="Даша, София и Настя в солнечной кухне">
+      </div>
+      <div class="cover page-width">
+        <div class="cover__text">
+          <p class="cover__countdown" data-countdown aria-hidden="true" hidden>18:16:57</p>
+          <h1 id="cover-title">
+            <time datetime="18:17">18:17</time>
+            <em>Наше время.</em>
+          </h1>
+          <p class="cover__tagline">Время, которое принадлежит только нам.</p>
+          <a class="cover__link" href="#family">Листать альбом</a>
+          <div class="gallery-tools cover__tools" data-cover-tools hidden></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="couple" id="family" aria-labelledby="couple-title" data-couple>
+      <div class="couple__stage" data-couple-stage>
+        <div class="couple__slides">
+          <figure class="couple__slide" data-couple-slide data-archive-key="together" data-archive-id="together-13" hidden><img loading="lazy" decoding="async" alt=""></figure>
+          <figure class="couple__slide" data-couple-slide data-archive-key="together" data-archive-id="together-17" hidden><img loading="lazy" decoding="async" alt=""></figure>
+          <figure class="couple__slide" data-couple-slide data-archive-key="dima" hidden><img loading="lazy" decoding="async" alt=""></figure>
+          <figure class="couple__slide" data-couple-slide data-archive-key="dasha" hidden><img loading="lazy" decoding="async" alt=""></figure>
+        </div>
+        <div class="couple__caption">
+          <h2 id="couple-title">Дима &amp; Даша</h2>
+          <p class="couple__quote">Из множества людей мы нашли друг друга.</p>
+          <p>В эту минуту мы встретились впервые. Отсюда начинается наша история.</p>
+        </div>
+        <div class="couple__progress" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      </div>
+    </section>
+
+    <section class="person person--dasha page-width" id="dasha" data-gallery="dasha" aria-labelledby="dasha-title">
+      <header class="chapter-heading" data-reveal="heading">
+        <h2 id="dasha-title">Даша</h2>
+        <p>Та, ради которой хочется сохранить каждый момент.</p>
+        <div class="gallery-tools" data-gallery-tools hidden></div>
+      </header>
+      <div class="person__photos">
+        <div class="person__portrait" data-reveal="photo">
+          <button class="person__photo" type="button" data-gallery-feature hidden></button>
+        </div>
+        <div class="gallery-grid person__gallery" data-gallery-grid></div>
+      </div>
+    </section>
+    <section class="person person--dima page-width" id="dima" data-gallery="dima" aria-labelledby="dima-title">
+      <header class="chapter-heading" data-reveal="heading">
+        <h2 id="dima-title">Дима</h2>
+        <p>С ним хорошо.</p>
+        <div class="gallery-tools" data-gallery-tools hidden></div>
+      </header>
+      <div class="person__photos">
+        <div class="person__portrait" data-reveal="photo">
+          <button class="person__photo" type="button" data-gallery-feature hidden></button>
+        </div>
+        <div class="gallery-grid person__gallery" data-gallery-grid></div>
+      </div>
+    </section>
+
+    <section class="shared-collage" aria-labelledby="collage-title">
+      <header class="shared-collage__heading page-width" data-reveal="heading">
+        <p class="shared-collage__transition">Но на самом деле счастья у нас гораздо больше.</p>
+        <h2 id="collage-title">Дима + Даша + Соня + Настя</h2>
+        <p>Мы начали этот альбом, когда были вместе всего три месяца. А уже столько моментов хотелось сохранить.</p>
+      </header>
+      <div class="shared-collage__grid page-width">
+        <button class="shared-collage__item" type="button" data-archive-key="together" data-archive-id="together-19" data-reveal="photo" hidden><img loading="lazy" decoding="async" alt=""></button>
+        <button class="shared-collage__item" type="button" data-archive-key="together" data-archive-id="together-15" data-reveal="photo" hidden><img loading="lazy" decoding="async" alt=""></button>
+        <button class="shared-collage__item" type="button" data-archive-key="together" data-archive-id="together-07" data-reveal="photo" hidden><img loading="lazy" decoding="async" alt=""></button>
+        <button class="shared-collage__item" type="button" data-archive-key="together" data-archive-id="together-06" data-reveal="photo" hidden><img loading="lazy" decoding="async" alt=""></button>
+        <button class="shared-collage__item" type="button" data-archive-key="together" data-archive-id="together-18" data-reveal="photo" hidden><img loading="lazy" decoding="async" alt=""></button>
+        <button class="shared-collage__item" type="button" data-archive-key="together" data-archive-id="together-11" data-reveal="photo" hidden><img loading="lazy" decoding="async" alt=""></button>
+      </div>
+    </section>
+
+    <section class="person person--sofia page-width" id="sofia" data-gallery="sofia" aria-labelledby="sofia-title">
+      <header class="chapter-heading" data-reveal="heading">
+        <h2 id="sofia-title">Соня</h2>
+        <p>Наше маленькое счастье.</p>
+        <div class="gallery-tools" data-gallery-tools hidden></div>
+      </header>
+      <div class="person__photos">
+        <div class="person__portrait" data-reveal="photo">
+          <button class="person__photo" type="button" data-gallery-feature hidden></button>
+        </div>
+        <div class="gallery-grid person__gallery" data-gallery-grid></div>
+      </div>
+    </section>
+    <section class="person person--nastya page-width" id="nastya" data-gallery="nastya" aria-labelledby="nastya-title">
+      <header class="chapter-heading" data-reveal="heading">
+        <h2 id="nastya-title">Настя</h2>
+        <p>Наша старшая звёздочка.</p>
+        <div class="gallery-tools" data-gallery-tools hidden></div>
+      </header>
+      <div class="person__photos">
+        <div class="person__portrait" data-reveal="photo">
+          <button class="person__photo" type="button" data-gallery-feature hidden></button>
+        </div>
+        <div class="gallery-grid person__gallery" data-gallery-grid></div>
+      </div>
+    </section>
+
+    <section class="lineup" id="we" aria-labelledby="we-title">
+      <header class="lineup__names page-width" data-reveal="names">
+        <ul aria-label="Имена"><li>Дима</li><li>Даша</li><li>Настя</li><li>Соня</li></ul>
+        <h2 id="we-title">Мы.</h2>
+      </header>
+      <div class="lineup__photos">
+        <button class="lineup__photo" type="button" data-archive-key="together" data-archive-id="together-15" data-reveal="photo" hidden><img loading="lazy" decoding="async" alt=""></button>
+        <button class="lineup__photo" type="button" data-archive-key="together" data-archive-id="together-06" data-reveal="photo" hidden><img loading="lazy" decoding="async" alt=""></button>
+      </div>
+      <p class="lineup__quote page-width" data-reveal="heading">Идеальная история — наша история.</p>
+    </section>
+
+    <section class="together" id="together" data-gallery="together" aria-labelledby="together-title">
+      <div class="page-width">
+        <header class="together__heading" data-reveal="heading">
+          <h2 id="together-title">Моменты</h2>
+          <div class="gallery-tools" data-gallery-tools hidden></div>
+        </header>
+        <div class="gallery-grid together__gallery" data-gallery-grid></div>
+      </div>
+    </section>
+
+    <section class="closing" aria-labelledby="finale-title">
+      <div class="finale page-width" data-reveal="closing">
+        <div class="finale__text">
+          <p class="finale__time">
+            <time datetime="18:17">18:17</time>
+            <span class="album-clock" aria-hidden="true">
+              <span class="album-clock__hand album-clock__hand--hour"></span>
+              <span class="album-clock__hand album-clock__hand--minute"></span>
+            </span>
+          </p>
+          <h2 id="finale-title">Если когда-нибудь забудем, с чего всё начиналось, просто посмотрим на часы.</h2>
+          <p class="finale__subtitle">18:17 — наше время.</p>
+          <p class="finale__names">Дима и Даша<br>Настя и Соня</p>
+        </div>
+        <figure class="finale__photo" data-reveal="photo">
+          <img src="media/finale-together.jpg" width="1086" height="1448" loading="lazy" decoding="async" alt="Дима, Даша, Настя и Соня вместе">
+        </figure>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner page-width">
+      <span>Дима, Даша, Настя и Соня</span>
+      <a href="#top">К началу</a>
+    </div>
+  </footer>
+
+  <audio id="album-song" src="media/nezhnost.mp3" preload="metadata" loop></audio>
+  <button class="sound-button" type="button" data-sound data-state="waiting" aria-label="Включить музыку" title="Включить музыку">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M10.8 5.5 6.6 9H3.8v6h2.8l4.2 3.5z"/>
+      <path class="sound-button__waves" d="M14 9a4.2 4.2 0 0 1 0 6m2.7-8.5a7.8 7.8 0 0 1 0 11"/>
+      <path class="sound-button__slash" d="m14.5 10 4.5 4.5m0-4.5-4.5 4.5"/>
+    </svg>
+  </button>
+</body>
+</html>
