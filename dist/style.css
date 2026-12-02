@@ -236,12 +236,19 @@ body.is-editing-album { --header-height: 7.2rem; }
 .couple__slide {
   position: absolute;
   inset: 0;
-  display: grid;
-  place-items: center;
   opacity: var(--frame-opacity, 0);
   scale: var(--frame-scale, 1);
 }
-.couple__slide img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.couple__slide img {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  margin: auto;
+  object-fit: contain;
+}
 .couple__progress {
   grid-area: progress;
   display: flex;
@@ -260,7 +267,7 @@ body.is-editing-album { --header-height: 7.2rem; }
 .couple__stage.is-text-only .couple__slides, .couple__stage.is-text-only .couple__progress { display: none; }
 
 .lineup { padding-block: clamp(3rem, 7vw, 6.5rem) clamp(2.8rem, 6vw, 5rem); }
-.lineup__names { min-height: 50svh; display: grid; place-content: center; text-align: center; padding-bottom: 2rem; }
+.lineup__names { display: grid; place-content: center; text-align: center; padding-bottom: clamp(1.55rem, 3.8vw, 3rem); }
 .lineup__names ul {
   display: grid;
   gap: .35rem;
@@ -361,6 +368,10 @@ body.is-editing-album { --header-height: 7.2rem; }
 }
 .gallery-feedback { flex: 1 0 100%; min-height: 0; color: var(--deep-rust); font-size: .875rem; }
 .gallery-feedback:empty { display: none; }
+.scene-tools { justify-content: center; gap: .45rem; margin-top: .85rem; }
+.couple__caption .scene-tools { justify-content: flex-start; }
+.scene-tools .gallery-feedback { max-width: none; margin: 0; font: 400 .875rem/1.5 var(--body); }
+:is(.couple, .lineup, .closing) .scene-tools .gallery-feedback { color: var(--night-text); }
 .gallery-remove {
   position: absolute;
   inset: .22rem .22rem auto auto;

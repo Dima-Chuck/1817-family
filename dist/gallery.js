@@ -1,5 +1,5 @@
 (() => {
-  const { photos, heroPhoto } = window.familyAlbumPhotos;
+  const { photos, heroPhoto, bundledContent } = window.familyAlbumPhotos;
 
   const icons = {
     add: '<path d="M12 5v14M5 12h14"/>',
@@ -15,6 +15,9 @@
   }
 
   const storeName = 'photo-changes';
+  const momentsKey = 'moments';
+  const sourceKeys = ['together', ...Object.keys(photos).filter(key => key !== 'together' && key !== momentsKey), momentsKey];
+  const sourceNames = { dima: 'Дима', dasha: 'Даша', nastya: 'Настя', sofia: 'Соня', together: 'Вместе', moments: 'Наши моменты' };
   const photoCount = new Intl.PluralRules('ru');
   const photoNouns = { one: 'фотография', few: 'фотографии', many: 'фотографий' };
   const imageFormat = /^image\/(?:jpeg|png|webp|gif|avif|heic|heif)$/i;
@@ -26,8 +29,10 @@
   const galleries = new Map();
   const changes = new Map();
   const chosenLeads = new Map();
+  const chosenSlots = new Map();
   let database;
   let editing = false;
+  let saving = false;
 
   function openDatabase() {
     return new Promise((resolve, reject) => {
@@ -58,7 +63,11 @@
 
   function remember(record) {
     if (record.leadTarget) {
-      chosenLeads.set(record.leadTarget, record.photoId);
+      if (record.leadTarget.startsWith('frame:')) {
+        chosenSlots.set(record.leadTarget, record);
+      } else {
+        chosenLeads.set(record.leadTarget, record.photoId);
+      }
       return;
     }
     const { file, ...entry } = record;
@@ -69,12 +78,68 @@
     changes.set(entry.id, entry);
   }
 
-  function currentPhotos(key) {
-    const original = photos[key].filter(photo => !changes.has(photo.id));
+  function sourcePhotos(key) {
+    const original = (photos[key] ?? []).filter(photo => !changes.has(photo.id));
     const added = [...changes.values()]
       .filter(photo => photo.key === key && photo.src)
       .sort((first, second) => first.order - second.order);
     return [...original, ...added];
+  }
+
+  function contentKey(photo) {
+    return photo.fingerprint ? (bundledContent?.[photo.fingerprint] ?? photo.fingerprint) : photo.src;
+  }
+
+  function currentPhotos(key) {
+    if (key !== momentsKey) return sourcePhotos(key);
+    const moments = new Map();
+    for (const source of sourceKeys) {
+      for (const photo of sourcePhotos(source)) {
+        const content = contentKey(photo);
+        const link = { id: photo.id, key: source };
+        const moment = moments.get(content);
+        if (moment) {
+          moment.sources.push(link);
+          moment.latest = Math.max(moment.latest, photo.order ?? 0);
+        } else {
+          moments.set(content, { ...photo, sources: [link], latest: photo.order ?? 0 });
+        }
+      }
+    }
+    return [...moments.values()].sort((first, second) => second.latest - first.latest);
+  }
+
+  function renderChanged(keys) {
+    for (const key of new Set([...keys, momentsKey])) {
+      const gallery = galleries.get(key);
+      if (gallery) renderGallery(gallery);
+    }
+  }
+
+  function findMoment(entries, id, content) {
+    return entries.find(photo => photo.sources.some(source => source.id === id))
+      ?? entries.find(photo => contentKey(photo) === content);
+  }
+
+  function announceSlots(entries) {
+    const selections = new Map();
+    for (const [target, choice] of chosenSlots) {
+      const photo = findMoment(entries, choice.photoId, choice.content);
+      if (photo) selections.set(target, photo);
+    }
+    document.dispatchEvent(new CustomEvent('album:slots', { detail: { selections } }));
+  }
+
+  async function fingerprint(file) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    // Two byte-order hashes keep the same content key on file URLs and HTTP.
+    let first = 0x811c9dc5;
+    let second = 0x811c9dc5;
+    for (let index = 0; index < bytes.length; index += 1) {
+      first = Math.imul(first ^ bytes[index], 0x01000193);
+      second = Math.imul(second ^ bytes[bytes.length - 1 - index], 0x01000193);
+    }
+    return `${bytes.length.toString(16)}-${(first >>> 0).toString(16)}-${(second >>> 0).toString(16)}`;
   }
 
   function photoImage(photo, useFullImage) {
@@ -107,7 +172,7 @@
   }
 
   function photoCard(gallery, photo, index) {
-    const lead = gallery.key === 'together' && index === 0;
+    const lead = (gallery.key === 'together' || gallery.key === momentsKey) && index === 0;
     const card = document.createElement('div');
     card.className = lead ? 'gallery-card gallery-card--lead' : 'gallery-card';
     card.style.setProperty('--photo-ratio', `${photo.width} / ${photo.height}`);
@@ -162,13 +227,14 @@
     if (announceChange) {
       const coverPhoto = key === 'together' ? entries.find(photo => photo.id === chosenLeads.get('cover')) : undefined;
       document.dispatchEvent(new CustomEvent('album:changed', { detail: { key, photos: entries, coverPhoto } }));
+      if (key === momentsKey) announceSlots(entries);
     }
   }
 
   function createGallery(section) {
     const key = section.dataset.gallery;
     const grid = section.querySelector('[data-gallery-grid]');
-    if (!Object.hasOwn(photos, key) || !grid) return;
+    if ((!Object.hasOwn(photos, key) && key !== momentsKey) || !grid) return;
 
     const gallery = {
       key,
@@ -176,7 +242,6 @@
       feature: section.querySelector('[data-gallery-feature]'),
       grid,
       tools: section.querySelector('[data-gallery-tools]'),
-      busy: false,
     };
     galleries.set(key, gallery);
     if (gallery.tools) buildTools(gallery);
@@ -233,8 +298,8 @@
   }
 
   function syncTools(gallery) {
-    const { tools, add, changeLead, removeFeature, coverButton, grid, entries, feature, busy } = gallery;
-    const disabled = database === undefined || busy;
+    const { tools, add, changeLead, removeFeature, coverButton, grid, entries, feature } = gallery;
+    const disabled = database === undefined || saving;
     if (coverButton) {
       coverTools.hidden = !editing;
       coverButton.disabled = disabled;
@@ -248,6 +313,11 @@
     grid.querySelectorAll('.gallery-remove').forEach(button => { button.disabled = disabled; });
   }
 
+  function setSaving(value) {
+    saving = value;
+    galleries.forEach(syncTools);
+  }
+
   function showFeedback(gallery, text, error = false) {
     const { feedback } = gallery;
     if (!feedback) return;
@@ -256,6 +326,7 @@
   }
 
   function refreshEditStatus() {
+    document.dispatchEvent(new CustomEvent('album:editing', { detail: { editing, ready: database !== undefined } }));
     if (!albumStatus) return;
     albumStatus.hidden = !editing;
     albumStatus.textContent = database === null
@@ -289,6 +360,7 @@
         key,
         order,
         file,
+        fingerprint: await fingerprint(file),
         width: image.naturalWidth,
         height: image.naturalHeight,
         alt: 'Добавленная фотография',
@@ -301,58 +373,78 @@
   }
 
   async function addPhotos(gallery, files) {
-    if (database === undefined || gallery.busy) return;
-    gallery.busy = true;
-    syncTools(gallery);
+    if (database === undefined || saving) return;
+    setSaving(true);
     showFeedback(gallery, 'Добавляем фотографии…');
     try {
       const start = Date.now();
       const records = [];
+      const seen = new Set(currentPhotos(gallery.key).map(contentKey));
+      let duplicates = 0;
       for (const [index, file] of files.entries()) {
         const record = await inspectFile(file, gallery.key, start + index);
-        if (record) records.push(record);
+        if (!record) continue;
+        const key = contentKey(record);
+        if (seen.has(key)) {
+          duplicates += 1;
+          continue;
+        }
+        seen.add(key);
+        records.push(record);
       }
       if (records.length) {
         if (database) await saveChanges(store => records.forEach(record => store.put(record)));
         records.forEach(remember);
-        renderGallery(gallery);
+        renderChanged([gallery.key]);
       }
-      const skipped = files.length - records.length;
+      const skipped = files.length - records.length - duplicates;
       const addedCategory = photoCount.select(records.length);
       const verb = addedCategory === 'one' ? 'Добавлена' : 'Добавлено';
       const message = records.length ? `${verb} ${records.length} ${photoNouns[addedCategory]}.` : '';
       const failed = skipped ? `Не удалось открыть ${skipped} ${skipped === 1 ? 'файл' : 'из выбранных файлов'}.` : '';
-      showFeedback(gallery, [message, failed].filter(Boolean).join(' '), Boolean(skipped));
+      const repeated = duplicates ? 'Повторяющиеся снимки пропущены.' : '';
+      showFeedback(gallery, [message, repeated, failed].filter(Boolean).join(' '), Boolean(skipped));
     } catch {
       showFeedback(gallery, 'Не удалось сохранить фотографии. Возможно, в браузере закончилось место.', true);
     } finally {
-      gallery.busy = false;
-      syncTools(gallery);
+      setSaving(false);
     }
   }
 
   async function removePhoto(gallery, index) {
     const photo = gallery.entries[index];
-    if (database === undefined || gallery.busy || !photo || !window.confirm('Удалить эту фотографию из альбома?')) return;
-    gallery.busy = true;
-    syncTools(gallery);
+    if (database === undefined || saving || !photo) return;
+    const sources = photo.sources ?? [{ id: photo.id, key: gallery.key }];
+    const sections = [...new Set(sources.map(({ key }) => sourceNames[key]))];
+    const affected = sections.filter(name => name !== sourceNames[momentsKey]);
+    const confirmation = gallery.key === momentsKey && affected.length
+      ? `Удалить фотографию из «Наших моментов» и ${affected.length === 1 ? 'раздела' : 'разделов'} ${affected.map(name => `«${name}»`).join(', ')}?`
+      : 'Удалить эту фотографию из альбома?';
+    if (!window.confirm(confirmation)) return;
+    setSaving(true);
     try {
-      const added = changes.get(photo.id);
-      const removal = { id: photo.id, key: gallery.key };
-      if (database) await saveChanges(store => added ? store.delete(photo.id) : store.put(removal));
-      if (added) {
-        changes.delete(photo.id);
-      } else {
-        remember(removal);
+      const removals = sources.map(source => ({ source, added: changes.get(source.id) }));
+      if (database) {
+        await saveChanges(store => {
+          removals.forEach(({ source, added }) => {
+            if (added) store.delete(source.id);
+            else store.put(source);
+          });
+        });
       }
-      renderGallery(gallery);
-      if (added) URL.revokeObjectURL(added.src);
+      for (const { source, added } of removals) {
+        if (added) changes.delete(source.id);
+        else remember(source);
+      }
+      renderChanged(sources.map(source => source.key));
+      removals.forEach(({ added }) => {
+        if (added) URL.revokeObjectURL(added.src);
+      });
       showFeedback(gallery, 'Фотография удалена.');
     } catch {
       showFeedback(gallery, 'Не удалось удалить фотографию. Попробуйте ещё раз.', true);
     } finally {
-      gallery.busy = false;
-      syncTools(gallery);
+      setSaving(false);
       if (editing) gallery.add?.focus();
     }
   }
@@ -488,17 +580,21 @@
   const pickerFeedback = picker.querySelector('.photo-picker-feedback');
   let pickerState;
 
-  function openPhotoPicker(gallery, target, trigger) {
-    if (!editing || picker.open || trigger.disabled) return;
+  function openPhotoPicker(gallery, target, trigger, title, currentId) {
+    if (!editing || saving || picker.open || lightbox.open || trigger.disabled) return;
     pickerState = { gallery, target, trigger };
-    pickerTitle.textContent = target === 'cover' ? 'Фото обложки' : 'Главное фото';
+    pickerTitle.textContent = title || (target === 'cover' ? 'Фото обложки' : 'Главное фото');
     pickerFeedback.textContent = '';
     pickerUpload.disabled = false;
     pickerGrid.replaceChildren();
     const entries = currentPhotos(gallery.key);
-    const current = target === 'cover'
-      ? entries.find(photo => photo.id === chosenLeads.get('cover')) || entries.find(photo => photo.id === heroPhoto.id) || entries[0]
-      : gallery.entries[0];
+    let current = gallery.entries[0];
+    if (target.startsWith('frame:')) {
+      const choice = chosenSlots.get(target);
+      current = findMoment(entries, choice?.photoId, choice?.content) ?? findMoment(entries, currentId);
+    } else if (target === 'cover') {
+      current = entries.find(photo => photo.id === chosenLeads.get('cover')) || entries.find(photo => photo.id === heroPhoto.id) || current;
+    }
 
     for (const photo of entries) {
       const button = document.createElement('button');
@@ -526,20 +622,24 @@
 
   async function choosePhoto(photoId, file) {
     const state = pickerState;
-    if (!state || !picker.open || state.gallery.busy) return;
+    if (!state || !picker.open || saving) return;
     const { gallery, target } = state;
-    gallery.busy = true;
-    syncTools(gallery);
+    setSaving(true);
     setPickerBusy(true);
     pickerFeedback.textContent = 'Сохраняем фотографию…';
 
     try {
-      const added = file ? await inspectFile(file, gallery.key, Date.now()) : null;
-      if (file && !added) {
+      const inspected = file ? await inspectFile(file, gallery.key, Date.now()) : null;
+      if (file && !inspected) {
         if (pickerState === state) pickerFeedback.textContent = 'Не удалось открыть эту фотографию. Выберите другой файл.';
         return;
       }
-      const choice = { id: `lead:${target}`, leadTarget: target, photoId: added?.id || photoId };
+      const entries = currentPhotos(gallery.key);
+      const matching = inspected && entries.find(photo => contentKey(photo) === contentKey(inspected));
+      const added = matching ? null : inspected;
+      const selected = matching || added || entries.find(photo => photo.id === photoId);
+      if (!selected) return;
+      const choice = { id: `lead:${target}`, leadTarget: target, photoId: selected.id, content: contentKey(selected) };
       if (database) {
         await saveChanges(store => {
           if (added) store.put(added);
@@ -548,15 +648,15 @@
       }
       if (added) remember(added);
       remember(choice);
-      renderGallery(gallery);
+      if (added) renderChanged([gallery.key]);
+      else renderGallery(gallery);
       if (target === 'cover') gallery.coverFeedback.textContent = 'Фото обложки обновлено.';
       else showFeedback(gallery, 'Главное фото обновлено.');
       if (pickerState === state && picker.open) picker.close();
     } catch {
       if (pickerState === state) pickerFeedback.textContent = 'Не удалось сохранить фотографию. Попробуйте ещё раз.';
     } finally {
-      gallery.busy = false;
-      syncTools(gallery);
+      setSaving(false);
       if (pickerState === state) setPickerBusy(false);
     }
   }
@@ -586,6 +686,14 @@
     if (index >= 0) openLightbox(gallery, index, trigger);
   });
 
+  document.addEventListener('album:pick', event => {
+    const { target, trigger, title, currentId } = event.detail ?? {};
+    const gallery = galleries.get(momentsKey);
+    if (!gallery || database === undefined || !(trigger instanceof HTMLElement) || !trigger.isConnected) return;
+    if (typeof target !== 'string' || !target.startsWith('frame:') || target.length === 6) return;
+    openPhotoPicker(gallery, target, trigger, title, currentId);
+  });
+
   editButtons.forEach(button => {
     button.setAttribute('aria-pressed', 'false');
     const label = button.querySelector('[data-edit-label]');
@@ -599,7 +707,12 @@
     refreshEditStatus();
     try {
       const connection = await openDatabase();
-      (await readChanges(connection)).forEach(remember);
+      for (const record of await readChanges(connection)) {
+        if (record.file && !record.fingerprint) {
+          record.fingerprint = await fingerprint(record.file).catch(() => undefined);
+        }
+        remember(record);
+      }
       database = connection;
       galleries.forEach(gallery => renderGallery(gallery));
     } catch {

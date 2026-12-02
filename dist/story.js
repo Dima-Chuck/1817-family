@@ -66,8 +66,12 @@
   window.addEventListener('resize', queueSlideUpdate, { passive: true });
   motion.addEventListener?.('change', arrangeStory);
 
-  // The story uses the live gallery entries so edits propagate to repeated photos.
+  // Story frames follow their source galleries until a different photo is chosen.
   const archiveFrames = new Map();
+  const galleryPhotos = new Map();
+  const sceneTools = [...document.querySelectorAll('[data-scene-tools]')];
+  let frameSelections = new Map();
+
   for (const frame of document.querySelectorAll('[data-archive-key]')) {
     const key = frame.dataset.archiveKey;
     const frames = archiveFrames.get(key) || [];
@@ -77,11 +81,74 @@
     if (frame instanceof HTMLButtonElement) {
       frame.addEventListener('click', () => {
         document.dispatchEvent(new CustomEvent('album:preview', {
-          detail: { key, id: frame.dataset.photoId, trigger: frame },
+          detail: { key: frame.dataset.previewKey, id: frame.dataset.photoId, trigger: frame },
         }));
       });
     }
   }
+
+  function renderFrames(frames) {
+    for (const frame of frames) {
+      const { archiveKey, archiveId, photoSlot } = frame.dataset;
+      const gallery = galleryPhotos.get(archiveKey);
+      const selected = frameSelections.get(photoSlot);
+      if (!gallery && !selected) continue;
+      const photo = selected ?? (archiveId ? gallery.find(entry => entry.id === archiveId) : gallery[0]);
+      const image = frame.querySelector('img');
+      frame.hidden = !photo;
+      if (!photo) {
+        image.removeAttribute('src');
+        delete frame.dataset.photoId;
+        continue;
+      }
+      const src = frame.classList.contains('shared-collage__item') ? (photo.thumb || photo.src) : photo.src;
+      if (image.getAttribute('src') !== src) image.src = src;
+      image.width = photo.width;
+      image.height = photo.height;
+      frame.dataset.photoId = photo.id;
+      frame.dataset.previewKey = selected ? 'moments' : archiveKey;
+      if (frame instanceof HTMLButtonElement) {
+        frame.setAttribute('aria-label', `Открыть снимок. ${photo.alt}`);
+      } else {
+        image.alt = photo.alt;
+      }
+    }
+    if (frames.some(frame => frame.matches('[data-couple-slide]'))) arrangeStory();
+  }
+
+  const editableFrames = [...document.querySelectorAll('[data-photo-slot]')];
+  for (const tools of sceneTools) {
+    const prefix = `frame:${tools.dataset.sceneTools}-`;
+    const frames = editableFrames.filter(frame => frame.dataset.photoSlot.startsWith(prefix));
+    frames.forEach((frame, index) => {
+      const button = document.createElement('button');
+      const label = frame.dataset.photoLabel || `Заменить кадр ${index + 1}`;
+      button.type = 'button';
+      button.className = 'gallery-change-lead';
+      button.textContent = label;
+      button.addEventListener('click', () => {
+        document.dispatchEvent(new CustomEvent('album:pick', {
+          detail: { target: frame.dataset.photoSlot, trigger: button, title: label, currentId: frame.dataset.photoId },
+        }));
+      });
+      tools.append(button);
+    });
+  }
+
+  document.addEventListener('album:editing', ({ detail: { editing, ready } }) => {
+    for (const tools of sceneTools) {
+      tools.hidden = !editing;
+      tools.querySelectorAll('button').forEach(button => { button.disabled = !ready; });
+    }
+  });
+
+  document.addEventListener('album:slots', ({ detail: { selections } }) => {
+    const changed = editableFrames.filter(({ dataset }) => {
+      return selections.get(dataset.photoSlot)?.id !== frameSelections.get(dataset.photoSlot)?.id;
+    });
+    frameSelections = selections;
+    renderFrames(changed);
+  });
 
   let entrance;
   if (motion.matches && 'IntersectionObserver' in window) {
@@ -97,26 +164,9 @@
   const watchedCards = new Map();
 
   document.addEventListener('album:changed', ({ detail: { key, photos } }) => {
+    galleryPhotos.set(key, photos);
     const frames = archiveFrames.get(key);
-    if (frames) {
-      for (const frame of frames) {
-        const requested = frame.dataset.archiveId;
-        const photo = requested ? photos.find(entry => entry.id === requested) : photos[0];
-        const image = frame.querySelector('img');
-        frame.hidden = !photo;
-        if (!photo) {
-          image.removeAttribute('src');
-          delete frame.dataset.photoId;
-          continue;
-        }
-
-        const src = frame.classList.contains('shared-collage__item') ? photo.thumb : photo.src;
-        if (image.getAttribute('src') !== src) image.src = src;
-        frame.dataset.photoId = photo.id;
-        if (frame instanceof HTMLButtonElement) frame.setAttribute('aria-label', `Открыть снимок. ${photo.alt}`);
-      }
-      arrangeStory();
-    }
+    if (frames) renderFrames(frames);
 
     if (!entrance) return;
     watchedCards.get(key)?.forEach(card => entrance.unobserve(card));
