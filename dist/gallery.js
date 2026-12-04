@@ -26,6 +26,9 @@
   const editButtons = [...document.querySelectorAll('[data-edit-album]')];
   const albumStatus = document.querySelector('[data-album-status]');
   const coverTools = document.querySelector('[data-cover-tools]');
+  const apiEndpoint = document.querySelector('meta[name="album-api"]')?.content;
+  const loginDialog = document.querySelector('[data-album-login]');
+  const account = document.querySelector('[data-album-account]');
   const galleries = new Map();
   const changes = new Map();
   const chosenLeads = new Map();
@@ -33,6 +36,66 @@
   let database;
   let editing = false;
   let saving = false;
+  let sharedState;
+  let snapshot = '';
+
+  async function requestShared(action, data = new FormData()) {
+    if (action) {
+      data.set('action', action);
+      data.set('csrf', sharedState?.csrf ?? '');
+    }
+    const response = await fetch(apiEndpoint, action ? { method: 'POST', body: data, cache: 'no-store' } : { cache: 'no-store' });
+    const state = await response.json().catch(() => null);
+    if (!response.ok || !Array.isArray(state?.records)) {
+      throw new Error(state?.error || 'Сервер альбома недоступен. Попробуйте ещё раз.');
+    }
+    return state;
+  }
+
+  function applySharedState(state) {
+    sharedState = state;
+    database = true;
+    if (editing && !state.authenticated) toggleEditing();
+    account.hidden = !state.authenticated;
+    account.querySelector('[data-album-admin]').hidden = state.role !== 'admin';
+    for (const button of editButtons) {
+      const label = button.querySelector('[data-edit-label]');
+      button.disabled = false;
+      if (state.authenticated) {
+        if (!editing) {
+          button.setAttribute('aria-label', 'Редактировать альбом');
+          label.textContent = label.dataset.originalLabel;
+        }
+      } else {
+        button.setAttribute('aria-label', 'Войти для редактирования');
+        label.textContent = 'Войти';
+      }
+    }
+    const next = JSON.stringify(state.records);
+    if (next !== snapshot) {
+      snapshot = next;
+      changes.clear();
+      chosenLeads.clear();
+      chosenSlots.clear();
+      state.records.forEach(remember);
+      galleries.forEach(gallery => renderGallery(gallery));
+    }
+    refreshEditStatus();
+  }
+
+  async function refreshShared() {
+    if (saving || editing || lightbox.open || picker.open) return;
+    const previousState = sharedState;
+    try {
+      const state = await requestShared();
+      if (!saving && sharedState === previousState) applySharedState(state);
+    } catch (error) {
+      if (!sharedState) {
+        albumStatus.hidden = false;
+        albumStatus.textContent = error.message;
+      }
+    }
+  }
 
   function openDatabase() {
     return new Promise((resolve, reject) => {
@@ -53,6 +116,22 @@
   }
 
   function saveChanges(write) {
+    if (apiEndpoint) {
+      const form = new FormData();
+      const records = [];
+      const deletions = [];
+      write({
+        put(record) {
+          const { file, ...metadata } = record;
+          if (file) form.append(`files[${record.id}]`, file);
+          records.push(metadata);
+        },
+        delete(id) { deletions.push(id); },
+      });
+      form.set('records', JSON.stringify(records));
+      form.set('deletions', JSON.stringify(deletions));
+      return requestShared('update', form).then(applySharedState);
+    }
     return new Promise((resolve, reject) => {
       const transaction = database.transaction(storeName, 'readwrite');
       transaction.oncomplete = resolve;
@@ -329,7 +408,7 @@
     document.dispatchEvent(new CustomEvent('album:editing', { detail: { editing, ready: database !== undefined } }));
     if (!albumStatus) return;
     albumStatus.hidden = !editing;
-    albumStatus.textContent = database === null
+    albumStatus.textContent = apiEndpoint ? 'Изменения видны всем посетителям альбома.' : database === null
       ? 'Хранилище недоступно. Изменения будут видны до перезагрузки страницы.'
       : 'Изменения сохраняются в этом браузере.';
   }
@@ -355,6 +434,16 @@
     try {
       image.src = url;
       await image.decode();
+      if (apiEndpoint && (/hei[cf]/i.test(file.type) || /\.hei[cf]$/i.test(file.name))) {
+        const canvas = document.createElement('canvas');
+        const scale = Math.min(1, 2000 / Math.max(image.naturalWidth, image.naturalHeight));
+        canvas.width = Math.round(image.naturalWidth * scale);
+        canvas.height = Math.round(image.naturalHeight * scale);
+        canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+        const jpeg = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.88));
+        if (!jpeg) return null;
+        file = new File([jpeg], 'photo.jpg', { type: 'image/jpeg' });
+      }
       return {
         id: `added-${crypto.getRandomValues(new Uint32Array(4)).join('-')}`,
         key,
@@ -393,9 +482,24 @@
         records.push(record);
       }
       if (records.length) {
-        if (database) await saveChanges(store => records.forEach(record => store.put(record)));
-        records.forEach(remember);
-        renderChanged([gallery.key]);
+        if (apiEndpoint) {
+          let batch = [];
+          let bytes = 0;
+          for (const record of records) {
+            if (batch.length && (batch.length >= 8 || bytes + record.file.size > 24 * 1024 * 1024)) {
+              await saveChanges(store => batch.forEach(item => store.put(item)));
+              batch = [];
+              bytes = 0;
+            }
+            batch.push(record);
+            bytes += record.file.size;
+          }
+          if (batch.length) await saveChanges(store => batch.forEach(record => store.put(record)));
+        } else {
+          if (database) await saveChanges(store => records.forEach(record => store.put(record)));
+          records.forEach(remember);
+          renderChanged([gallery.key]);
+        }
       }
       const skipped = files.length - records.length - duplicates;
       const addedCategory = photoCount.select(records.length);
@@ -404,8 +508,8 @@
       const failed = skipped ? `Не удалось открыть ${skipped} ${skipped === 1 ? 'файл' : 'из выбранных файлов'}.` : '';
       const repeated = duplicates ? 'Повторяющиеся снимки пропущены.' : '';
       showFeedback(gallery, [message, repeated, failed].filter(Boolean).join(' '), Boolean(skipped));
-    } catch {
-      showFeedback(gallery, 'Не удалось сохранить фотографии. Возможно, в браузере закончилось место.', true);
+    } catch (error) {
+      showFeedback(gallery, apiEndpoint ? error.message : 'Не удалось сохранить фотографии. Возможно, в браузере закончилось место.', true);
     } finally {
       setSaving(false);
     }
@@ -432,14 +536,16 @@
           });
         });
       }
-      for (const { source, added } of removals) {
-        if (added) changes.delete(source.id);
-        else remember(source);
+      if (!apiEndpoint) {
+        for (const { source, added } of removals) {
+          if (added) changes.delete(source.id);
+          else remember(source);
+        }
+        renderChanged(sources.map(source => source.key));
+        removals.forEach(({ added }) => {
+          if (added) URL.revokeObjectURL(added.src);
+        });
       }
-      renderChanged(sources.map(source => source.key));
-      removals.forEach(({ added }) => {
-        if (added) URL.revokeObjectURL(added.src);
-      });
       showFeedback(gallery, 'Фотография удалена.');
     } catch {
       showFeedback(gallery, 'Не удалось удалить фотографию. Попробуйте ещё раз.', true);
@@ -646,15 +752,17 @@
           store.put(choice);
         });
       }
-      if (added) remember(added);
-      remember(choice);
-      if (added) renderChanged([gallery.key]);
-      else renderGallery(gallery);
+      if (!apiEndpoint) {
+        if (added) remember(added);
+        remember(choice);
+        if (added) renderChanged([gallery.key]);
+        else renderGallery(gallery);
+      }
       if (target === 'cover') gallery.coverFeedback.textContent = 'Фото обложки обновлено.';
       else showFeedback(gallery, 'Главное фото обновлено.');
       if (pickerState === state && picker.open) picker.close();
-    } catch {
-      if (pickerState === state) pickerFeedback.textContent = 'Не удалось сохранить фотографию. Попробуйте ещё раз.';
+    } catch (error) {
+      if (pickerState === state) pickerFeedback.textContent = apiEndpoint ? error.message : 'Не удалось сохранить фотографию. Попробуйте ещё раз.';
     } finally {
       setSaving(false);
       if (pickerState === state) setPickerBusy(false);
@@ -694,15 +802,68 @@
     openPhotoPicker(gallery, target, trigger, title, currentId);
   });
 
+  const loginForm = loginDialog.querySelector('form');
+  const loginError = loginDialog.querySelector('[data-login-error]');
+  loginDialog.querySelector('[data-close-login]').addEventListener('click', () => loginDialog.close());
+  loginDialog.addEventListener('close', () => loginForm.reset());
+  loginForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (saving) return;
+    const submit = loginForm.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    loginError.textContent = '';
+    setSaving(true);
+    try {
+      const state = await requestShared('login', new FormData(loginForm));
+      applySharedState(state);
+      loginDialog.close();
+      if (state.authenticated) toggleEditing();
+    } catch (error) {
+      loginError.textContent = error.message;
+    } finally {
+      setSaving(false);
+      submit.disabled = false;
+    }
+  });
+  account.querySelector('[data-album-logout]').addEventListener('click', async event => {
+    if (saving) return;
+    const button = event.currentTarget;
+    button.disabled = true;
+    setSaving(true);
+    try {
+      applySharedState(await requestShared('logout'));
+    } catch (error) {
+      albumStatus.hidden = false;
+      albumStatus.textContent = error.message;
+    } finally {
+      setSaving(false);
+      button.disabled = false;
+    }
+  });
+
   editButtons.forEach(button => {
     button.setAttribute('aria-pressed', 'false');
     const label = button.querySelector('[data-edit-label]');
     if (label) label.dataset.originalLabel = label.textContent;
-    button.addEventListener('click', toggleEditing);
+    button.addEventListener('click', () => {
+      if (saving) return;
+      if (apiEndpoint && !sharedState?.authenticated) {
+        loginError.textContent = '';
+        loginDialog.showModal();
+      } else {
+        toggleEditing();
+      }
+    });
   });
 
   document.addEventListener('DOMContentLoaded', async () => {
     document.querySelectorAll('[data-gallery]').forEach(createGallery);
+    if (apiEndpoint) {
+      await refreshShared();
+      window.addEventListener('focus', refreshShared);
+      window.setInterval(() => { if (!document.hidden) void refreshShared(); }, 30000);
+      return;
+    }
     if (galleries.size) editButtons.forEach(button => { button.disabled = false; });
     refreshEditStatus();
     try {

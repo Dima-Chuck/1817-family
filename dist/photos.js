@@ -209,6 +209,12 @@
     "6c2d5-bc74447-36a4576f": "media/finale-together.jpg"
   };
 
+  const imported = window.familyAlbumPhotoImport;
+  for (const [key, entries] of Object.entries(imported?.photos ?? {})) {
+    photos[key]?.push(...entries);
+  }
+  Object.assign(bundledContent, imported?.bundledContent);
+
   window.familyAlbumPhotos = {
     bundledContent,
     photos,

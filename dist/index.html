@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="chapters.css">
   <link rel="icon" href="heart.svg" type="image/svg+xml">
+  <script defer src="./new-photos.js"></script>
   <script defer src="./photos.js"></script>
   <script defer src="./gallery.js"></script>
   <script defer src="./album.js"></script>
@@ -39,7 +40,24 @@
       </button>
     </div>
     <p class="edit-status" data-album-status role="status" hidden></p>
+    <div class="album-account page-width" data-album-account hidden>
+      <a href="./api/admin.php" data-album-admin hidden>Управление редакторами</a>
+      <button type="button" class="edit-button" data-album-logout>Выйти</button>
+    </div>
   </header>
+
+  <dialog class="album-login" data-album-login aria-labelledby="album-login-title">
+    <form>
+      <h2 id="album-login-title">Вход для редакторов</h2>
+      <label>Логин<input name="username" autocomplete="username" required></label>
+      <label>Пароль<input name="password" type="password" autocomplete="current-password" required></label>
+      <p data-login-error role="status"></p>
+      <div class="album-login__actions">
+        <button type="submit" class="gallery-add">Войти</button>
+        <button type="button" class="edit-button" data-close-login>Закрыть</button>
+      </div>
+    </form>
+  </dialog>
 
   <main id="main">
     <section class="opening" aria-labelledby="cover-title">

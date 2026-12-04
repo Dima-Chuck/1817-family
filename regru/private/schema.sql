@@ -1,0 +1,22 @@
+CREATE TABLE IF NOT EXISTS album_users (
+    id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    username VARCHAR(48) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+    password_hash VARCHAR(255) CHARACTER SET ascii NOT NULL,
+    role ENUM('admin', 'editor') NOT NULL,
+    enabled TINYINT(1) NOT NULL DEFAULT 1,
+    session_version INT UNSIGNED NOT NULL DEFAULT 1
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS album_records (
+    id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+    record_json LONGTEXT NOT NULL,
+    file_token CHAR(48) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
+    media_type VARCHAR(32) CHARACTER SET ascii DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS album_login_attempts (
+    client CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+    attempts SMALLINT UNSIGNED NOT NULL,
+    expires INT UNSIGNED NOT NULL,
+    INDEX album_login_expiry (expires)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
